@@ -43,6 +43,14 @@ class CoreApi {
         return await postData(uri, data, authorize);
     }
 
+    async runAction(params, authorize) {
+        const uri = '/miotspec/action';
+        const data = {
+            "params": params
+        }
+        return await postData(uri, data, authorize);
+    }
+
     async getRooms(authorize) {
         const uri = '/v2/homeroom/gethome';
         const data = {"fg": false, "fetch_share": true, "fetch_share_dev": true, "limit": 300, "app_ver": 7}

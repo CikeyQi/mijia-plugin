@@ -86,7 +86,8 @@ export class DevAtt extends plugin {
         "unit": item.unit,
         "did": did,
         "siid": item.siid,
-        "piid": item.piid
+        "piid": item.piid,
+        "value_map": item.value_map
       })
     })
 
@@ -102,6 +103,14 @@ export class DevAtt extends plugin {
         return true
       }
       let value_next = devAtt.result[0].value
+
+      // 如果适配器定义了数值与文字的对应关系，优先显示文字
+      const valueMap = viewList[i].value_map
+      if (valueMap && valueMap[value_next] != undefined) {
+        value_next = valueMap[value_next]
+      } else if (valueMap && valueMap[String(value_next)] != undefined) {
+        value_next = valueMap[String(value_next)]
+      }
 
       if (devAtt.result[0].value === true) {
         value_next = '开';
@@ -158,8 +167,10 @@ export class DevAtt extends plugin {
       return true
     }
 
-    // 如果没有可调参数，直接返回
-    if (adapter.actionable.length == 0) {
+    const actionList = adapter.actions || []
+
+    // 如果没有可调参数，也没有可执行的动作，直接返回
+    if (adapter.actionable.length == 0 && actionList.length == 0) {
       e.reply('该设备没有可调参数')
       return true
     }
@@ -169,7 +180,11 @@ export class DevAtt extends plugin {
     adapter.actionable.forEach((item) => {
       keyList += '\n' + '[' + item.name[0] + ']： ' + item.desc
     })
-    keyList += '\n请直接回复要设置的参数即可，如：' + adapter.actionable[0].name[0]
+    // 给出设备可执行的动作
+    actionList.forEach((item) => {
+      keyList += '\n' + '[' + item.name[0] + ']： ' + item.desc
+    })
+    keyList += '\n请直接回复要设置的参数即可，如：' + (adapter.actionable[0] || actionList[0]).name[0]
     await e.reply(keyList)
     listen[e.user_id] = {
       "step": 1,
@@ -202,17 +217,38 @@ export class DevAtt extends plugin {
   async listen(e) {
     if (listen[e.user_id] == undefined) return false
     if (listen[e.user_id].step == 1) {
+      // 当前会话，等待设备响应期间可能被新的操作覆盖
+      const session = listen[e.user_id]
       let siid = null
       let piid = null
       let value_regexp = null
-      listen[e.user_id].adapter.actionable.forEach((item) => {
+      session.adapter.actionable.forEach((item) => {
         if (item.name.includes(e.msg)) {
           siid = item.siid
           piid = item.piid
           value_regexp = item.value_regexp
         }
       })
+
+      // 如果回复的是动作，直接执行，不需要再输入值
       if (!siid) {
+        const action = (session.adapter.actions || []).find((item) => item.name.includes(e.msg))
+        if (action) {
+          clearTimeout(timeout[e.user_id])
+          listen[e.user_id] = undefined
+          const result = await CoreApi.runAction({
+            "did": session.did,
+            "siid": action.siid,
+            "aiid": action.aiid,
+            "in": action.in || []
+          }, session.authorize)
+          if (result.code != 0) {
+            e.reply('执行失败，错误码：' + result.code)
+          } else {
+            e.reply('已在 ' + session.devName + ' 上执行 ' + action.name[0])
+          }
+          return true
+        }
         e.reply('不支持该参数：' + e.msg)
         return true
       }
@@ -253,19 +289,29 @@ export class DevAtt extends plugin {
       if (!isNaN(e.msg)) {
         value_next = Number(e.msg)
       }
+      // 当前会话，等待设备响应期间可能被新的操作覆盖
+      const session = listen[e.user_id]
       const devAtt = await CoreApi.setDevAtt([{
-        "did": listen[e.user_id].did,
-        "siid": listen[e.user_id].siid,
-        "piid": listen[e.user_id].piid,
+        "did": session.did,
+        "siid": session.siid,
+        "piid": session.piid,
         "value": value_next
-      }], listen[e.user_id].authorize)
+      }], session.authorize)
+      // 如果用户已经开始新的操作，只提示结果，不打断新的操作
+      const stillCurrent = listen[e.user_id] === session
       if (devAtt.code != 0) {
         e.reply('设置失败，错误码：' + devAtt.code)
+        if (stillCurrent) {
+          listen[e.user_id] = undefined
+          clearTimeout(timeout[e.user_id])
+        }
         return true
       }
-      e.reply('已将 ' + listen[e.user_id].devName + ' 的 ' + listen[e.user_id].key + ' 设置为 ' + e.msg)
-      listen[e.user_id] = undefined
-      clearTimeout(timeout[e.user_id])
+      e.reply('已将 ' + session.devName + ' 的 ' + session.key + ' 设置为 ' + e.msg)
+      if (stillCurrent) {
+        listen[e.user_id] = undefined
+        clearTimeout(timeout[e.user_id])
+      }
       return true
     }
   }
