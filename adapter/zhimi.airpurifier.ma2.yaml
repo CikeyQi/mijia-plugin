@@ -1,0 +1,76 @@
+actionable:
+  - name: ["开关"]
+    desc: "空气净化器开关，可用值：开、关"
+    siid: 2
+    piid: 1
+    value_regexp: '/^(开|关)$/g'
+  - name: ["模式"]
+    desc: "更换工作模式，可用值：0 - 自动 / 1 - 睡眠 / 2 - 最爱"
+    siid: 2
+    piid: 2
+    value_regexp: '/^([0-2])$/g'
+  - name: ["指示灯"]
+    desc: "净化器屏幕（指示灯）开关，可用值：开、关"
+    siid: 5
+    piid: 1
+    value_regexp: '/^(开|关)$/g'
+  - name: ["提示音"]
+    desc: "净化器提示音开关，可用值：开、关"
+    siid: 6
+    piid: 1
+    value_regexp: '/^(开|关)$/g'
+  - name: ["童锁"]
+    desc: "净化器按键锁定开关，可用值：开、关"
+    siid: 7
+    piid: 1
+    value_regexp: '/^(开|关)$/g'
+  - name: ["最爱档位"]
+    desc: "调整最爱模式的风速档位，可用值：0-14"
+    siid: 8
+    piid: 1
+    value_regexp: '/^(1[0-4]|[0-9])$/g'
+viewable:
+  - name: '净化器状态'
+    siid: 2
+    piid: 1
+    unit: ''
+  - name: '模式'
+    siid: 2
+    piid: 2
+    unit: ''
+  - name: '湿度'
+    siid: 3
+    piid: 1
+    unit: '%'
+  - name: 'PM2.5浓度'
+    siid: 3
+    piid: 2
+    unit: 'μg/m³'
+  - name: '温度'
+    siid: 3
+    piid: 3
+    unit: '℃'
+  - name: '滤芯剩余寿命'
+    siid: 4
+    piid: 1
+    unit: '%'
+  - name: '滤芯已使用时间'
+    siid: 4
+    piid: 2
+    unit: '小时'
+  - name: '指示灯状态'
+    siid: 5
+    piid: 1
+    unit: ''
+  - name: '提示音状态'
+    siid: 6
+    piid: 1
+    unit: ''
+  - name: '童锁状态'
+    siid: 7
+    piid: 1
+    unit: ''
+  - name: '最爱档位'
+    siid: 8
+    piid: 1
+    unit: ''
