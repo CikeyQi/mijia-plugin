@@ -80,13 +80,15 @@ export class DevAtt extends plugin {
 
     // 获取设备的属性列表
     let viewList = []
-    adapter.viewable.forEach((item) => {
+    const viewableList = adapter.viewable || []
+    viewableList.forEach((item) => {
       viewList.push({
         "name": item.name,
         "unit": item.unit,
         "did": did,
         "siid": item.siid,
-        "piid": item.piid
+        "piid": item.piid,
+        "value_map": item.value_map
       })
     })
 
@@ -102,6 +104,14 @@ export class DevAtt extends plugin {
         return true
       }
       let value_next = devAtt.result[0].value
+
+      // 如果适配器定义了数值与文字的对应关系，优先显示文字
+      const valueMap = viewList[i].value_map
+      if (valueMap && valueMap[value_next] != undefined) {
+        value_next = valueMap[value_next]
+      } else if (valueMap && valueMap[String(value_next)] != undefined) {
+        value_next = valueMap[String(value_next)]
+      }
 
       if (devAtt.result[0].value === true) {
         value_next = '开';
@@ -158,19 +168,28 @@ export class DevAtt extends plugin {
       return true
     }
 
-    // 如果没有可调参数，直接返回
-    if (adapter.actionable.length == 0) {
+    const propList = adapter.actionable || []
+    const actionList = adapter.actions || []
+
+    // 如果没有可调参数，也没有可执行的动作，直接返回
+    if (propList.length == 0 && actionList.length == 0) {
       e.reply('该设备没有可调参数')
       return true
     }
 
     // 给出设备的属性列表
     let keyList = '=== ' + devName + ' 的可调参数 ==='
-    adapter.actionable.forEach((item) => {
+    propList.forEach((item) => {
       keyList += '\n' + '[' + item.name[0] + ']： ' + item.desc
     })
-    keyList += '\n请直接回复要设置的参数即可，如：' + adapter.actionable[0].name[0]
+    // 给出设备可执行的动作
+    actionList.forEach((item) => {
+      keyList += '\n' + '[' + item.name[0] + ']： ' + item.desc
+    })
+    keyList += '\n请直接回复要设置的参数即可，如：' + (propList[0] || actionList[0]).name[0]
     await e.reply(keyList)
+    // 上一轮操作留下的计时器一并清除，避免它误伤本次操作
+    clearTimeout(timeout[e.user_id])
     listen[e.user_id] = {
       "step": 1,
       "authorize": authorize,
@@ -183,8 +202,10 @@ export class DevAtt extends plugin {
       "value_regexp": null,
       "value": ""
     }
+    const newSession = listen[e.user_id]
     timeout[e.user_id] = setTimeout(() => {
-      if (listen[e.user_id] != undefined && listen[e.user_id].step == 1) {
+      // 只有当前仍是本次操作时才提示超时
+      if (listen[e.user_id] === newSession && newSession.step == 1) {
         listen[e.user_id] = undefined
         e.reply('操作已超时，已取消本次操作')
       }
@@ -202,17 +223,39 @@ export class DevAtt extends plugin {
   async listen(e) {
     if (listen[e.user_id] == undefined) return false
     if (listen[e.user_id].step == 1) {
+      // 当前会话，等待设备响应期间可能被新的操作覆盖
+      const session = listen[e.user_id]
       let siid = null
       let piid = null
       let value_regexp = null
-      listen[e.user_id].adapter.actionable.forEach((item) => {
+      const propList = session.adapter.actionable || []
+      propList.forEach((item) => {
         if (item.name.includes(e.msg)) {
           siid = item.siid
           piid = item.piid
           value_regexp = item.value_regexp
         }
       })
+
+      // 如果回复的是动作，直接执行，不需要再输入值
       if (!siid) {
+        const action = (session.adapter.actions || []).find((item) => item.name.includes(e.msg))
+        if (action) {
+          clearTimeout(timeout[e.user_id])
+          listen[e.user_id] = undefined
+          const result = await CoreApi.runAction({
+            "did": session.did,
+            "siid": action.siid,
+            "aiid": action.aiid,
+            "in": action.in || []
+          }, session.authorize)
+          if (!result || result.code != 0) {
+            e.reply('执行失败' + (result ? '，错误码：' + result.code : '，请稍后重试'))
+          } else {
+            e.reply('已在 ' + session.devName + ' 上执行 ' + action.name[0])
+          }
+          return true
+        }
         e.reply('不支持该参数：' + e.msg)
         return true
       }
@@ -224,7 +267,8 @@ export class DevAtt extends plugin {
       listen[e.user_id].value_regexp = value_regexp
       clearTimeout(timeout[e.user_id])
       timeout[e.user_id] = setTimeout(() => {
-        if (listen[e.user_id] != undefined && listen[e.user_id].step == 2) {
+        // 只有当前仍是本次操作时才提示超时
+        if (listen[e.user_id] === session && session.step == 2) {
           listen[e.user_id] = undefined
           e.reply('操作已超时，已取消本次操作')
         }
@@ -233,6 +277,11 @@ export class DevAtt extends plugin {
     }
 
     if (listen[e.user_id].step == 2) {
+      // 上一次设置还在等待设备响应时，不再接受新的值，避免先后顺序颠倒
+      if (listen[e.user_id].pending) {
+        e.reply('上一个设置还在处理中，请稍候再试')
+        return true
+      }
 
       // 检查值是否符合正则
       if (!eval(listen[e.user_id].value_regexp).test(e.msg)) {
@@ -253,19 +302,35 @@ export class DevAtt extends plugin {
       if (!isNaN(e.msg)) {
         value_next = Number(e.msg)
       }
-      const devAtt = await CoreApi.setDevAtt([{
-        "did": listen[e.user_id].did,
-        "siid": listen[e.user_id].siid,
-        "piid": listen[e.user_id].piid,
-        "value": value_next
-      }], listen[e.user_id].authorize)
-      if (devAtt.code != 0) {
-        e.reply('设置失败，错误码：' + devAtt.code)
+      // 当前会话，等待设备响应期间可能被新的操作覆盖
+      const session = listen[e.user_id]
+      session.pending = true
+      let devAtt
+      try {
+        devAtt = await CoreApi.setDevAtt([{
+          "did": session.did,
+          "siid": session.siid,
+          "piid": session.piid,
+          "value": value_next
+        }], session.authorize)
+      } finally {
+        session.pending = false
+      }
+      // 如果用户已经开始新的操作，只提示结果，不打断新的操作
+      const stillCurrent = listen[e.user_id] === session
+      if (!devAtt || devAtt.code != 0) {
+        e.reply('设置失败' + (devAtt ? '，错误码：' + devAtt.code : '，请稍后重试'))
+        if (stillCurrent) {
+          listen[e.user_id] = undefined
+          clearTimeout(timeout[e.user_id])
+        }
         return true
       }
-      e.reply('已将 ' + listen[e.user_id].devName + ' 的 ' + listen[e.user_id].key + ' 设置为 ' + e.msg)
-      listen[e.user_id] = undefined
-      clearTimeout(timeout[e.user_id])
+      e.reply('已将 ' + session.devName + ' 的 ' + session.key + ' 设置为 ' + e.msg)
+      if (stillCurrent) {
+        listen[e.user_id] = undefined
+        clearTimeout(timeout[e.user_id])
+      }
       return true
     }
   }
