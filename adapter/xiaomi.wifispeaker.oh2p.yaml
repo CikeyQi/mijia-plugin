@@ -1,0 +1,55 @@
+actionable:
+  - name: ["音量"]
+    desc: "音箱音量，可用值：5 ~ 100"
+    siid: 2
+    piid: 1
+    value_regexp: '/^([5-9]|[1-9][0-9]|100)(?![\s\S])/g'
+  - name: ["静音模式"]
+    desc: "静音模式开关，可用值：开、关"
+    siid: 2
+    piid: 2
+    value_regexp: '/^(开|关)(?![\s\S])/g'
+  - name: ["禁用麦克风"]
+    desc: "禁用麦克风开关，开表示麦克风听不到你说话、无法语音唤醒，关表示恢复，可用值：开、关"
+    siid: 4
+    piid: 1
+    value_regexp: '/^(开|关)(?![\s\S])/g'
+  - name: ["休眠模式"]
+    desc: "休眠模式开关，可用值：开、关"
+    siid: 7
+    piid: 3
+    value_regexp: '/^(开|关)(?![\s\S])/g'
+  - name: ["免打扰"]
+    desc: "免打扰开关，可用值：开、关"
+    siid: 9
+    piid: 1
+    value_regexp: '/^(开|关)(?![\s\S])/g'
+viewable:
+  - name: '音量'
+    siid: 2
+    piid: 1
+    unit: '%'
+  - name: '静音模式'
+    siid: 2
+    piid: 2
+    unit: ''
+  - name: '播放状态'
+    siid: 3
+    piid: 1
+    unit: ''
+  - name: '禁用麦克风'
+    siid: 4
+    piid: 1
+    unit: ''
+  - name: '休眠模式'
+    siid: 7
+    piid: 3
+    unit: ''
+  - name: '音频ID'
+    siid: 7
+    piid: 4
+    unit: ''
+  - name: '免打扰'
+    siid: 9
+    piid: 1
+    unit: ''
